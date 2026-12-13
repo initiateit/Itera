@@ -1,0 +1,24 @@
+/* Panda CSS entry point: declares the cascade layers Panda generates into. */
+@layer reset, base, tokens, recipes, utilities;
+
+/* Light, unobtrusive scrollbars (WebView2 / Chromium). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(161, 161, 170, 0.4) transparent;
+}
+/* Fallback for engines without scrollbar-width/scrollbar-color. */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.4);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.65);
+}
