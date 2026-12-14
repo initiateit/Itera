@@ -1,4 +1,3 @@
-import { createListCollection } from '@ark-ui/solid/collection'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   CopyIcon,
@@ -13,20 +12,19 @@ import {
   SunIcon,
   XIcon,
 } from 'lucide-solid'
-import { createMemo, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js'
 import { Box, HStack } from 'styled-system/jsx'
 import * as Avatar from '~/components/ui/avatar'
 import { IconButton } from '~/components/ui/icon-button'
 import { Input } from '~/components/ui/input'
 import { InputGroup } from '~/components/ui/input-group'
 import { Kbd } from '~/components/ui/kbd'
-import * as Select from '~/components/ui/select'
 import { Tooltip } from '~/components/ui/tooltip'
 import type { ProjectSummary } from '~/lib/github'
 import { prefs } from '~/lib/prefs'
 import { app } from '~/lib/store'
 import { cycleThemePreference, themePreference } from '~/lib/theme'
+import { ComboSelect } from './ComboSelect'
 import { FilterCombobox } from './FilterCombobox'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -212,66 +210,23 @@ function ThemeButton() {
 function ProjectSelect() {
   const { state } = app
 
-  const collection = createMemo(() =>
-    createListCollection<ProjectSummary>({
-      items: state.projects,
-      itemToValue: (p) => p.id,
-      itemToString: (p) => p.title,
-      isItemDisabled: () => false,
-      groupBy: (p) => p.owner,
-    }),
-  )
-
   return (
-    <Select.Root
-      collection={collection()}
-      value={state.projectId ? [state.projectId] : []}
-      onValueChange={(d) => {
-        const id = d.value[0]
-        if (id) void app.selectProject(id)
-      }}
-      size="sm"
+    <ComboSelect<ProjectSummary>
+      items={state.projects}
+      itemToValue={(p) => p.id}
+      itemToString={(p) => p.title}
+      groupBy={(p) => p.owner}
+      renderItem={(p) => `${p.title}${p.closed ? ' (closed)' : ''}`}
+      value={state.projectId}
+      onChange={(id) => void app.selectProject(id)}
+      placeholder={state.projectsLoading ? 'Loading projects…' : 'Select a project'}
+      aria-label="Project"
+      disabled={!state.token || state.projects.length === 0}
+      portal
+      sameWidth
       width={{ base: '40', lg: '64' }}
       flexShrink="0"
-      disabled={!state.token || state.projects.length === 0}
-      positioning={{ sameWidth: true }}
-    >
-      <Select.Control>
-        <Select.Trigger>
-          <Select.ValueText
-            placeholder={state.projectsLoading ? 'Loading projects…' : 'Select a project'}
-          />
-          <Select.IndicatorGroup>
-            <Select.Indicator />
-          </Select.IndicatorGroup>
-        </Select.Trigger>
-      </Select.Control>
-      <Portal>
-        <Select.Positioner>
-          <Select.Content>
-            <For each={collection().group()}>
-              {([owner, projects]) => (
-                <Select.ItemGroup>
-                  <Select.ItemGroupLabel>{owner}</Select.ItemGroupLabel>
-                  <For each={projects}>
-                    {(project) => (
-                      <Select.Item item={project}>
-                        <Select.ItemText>
-                          {project.title}
-                          {project.closed ? ' (closed)' : ''}
-                        </Select.ItemText>
-                        <Select.ItemIndicator />
-                      </Select.Item>
-                    )}
-                  </For>
-                </Select.ItemGroup>
-              )}
-            </For>
-          </Select.Content>
-        </Select.Positioner>
-      </Portal>
-      <Select.HiddenSelect />
-    </Select.Root>
+    />
   )
 }
 
@@ -281,58 +236,28 @@ const NO_GROUPING = 'none'
 function GroupBySelect() {
   const { state } = app
 
-  const collection = createMemo(() =>
-    createListCollection({
-      items: [
-        { value: NO_GROUPING, name: 'None' },
-        ...(state.board?.groupFields ?? []).map((f) => ({ value: f.id, name: f.name })),
-      ],
-      itemToValue: (o) => o.value,
-      itemToString: (o) => (o.value === NO_GROUPING ? 'No lanes' : o.name),
-    }),
-  )
+  const options = () => [
+    { value: NO_GROUPING, name: 'None' },
+    ...(state.board?.groupFields ?? []).map((f) => ({ value: f.id, name: f.name })),
+  ]
 
   return (
     <Show when={state.board && state.board.groupFields.length > 0}>
-      <Select.Root
-        collection={collection()}
-        value={[state.groupFieldId ?? NO_GROUPING]}
-        onValueChange={(d) => {
-          const id = d.value[0]
-          if (id) app.setGroupField(id === NO_GROUPING ? null : id)
-        }}
-        size="sm"
-        width="32"
+      <ComboSelect
+        items={options()}
+        itemToValue={(o) => o.value}
+        itemToString={(o) => (o.value === NO_GROUPING ? 'No lanes' : o.name)}
+        renderItem={(o) => o.name}
+        heading="Swimlanes"
+        value={state.groupFieldId ?? NO_GROUPING}
+        onChange={(id) => app.setGroupField(id === NO_GROUPING ? null : id)}
+        icon={<Rows3Icon />}
+        aria-label="Swimlanes"
+        title="Swimlanes: group cards by a field"
+        portal
+        width="36"
         flexShrink="0"
-      >
-        <Select.Control>
-          <Select.Trigger aria-label="Swimlanes" title="Swimlanes: group cards by a field">
-            <Rows3Icon />
-            <Select.ValueText />
-            <Select.IndicatorGroup>
-              <Select.Indicator />
-            </Select.IndicatorGroup>
-          </Select.Trigger>
-        </Select.Control>
-        <Portal>
-          <Select.Positioner>
-            <Select.Content>
-              <Select.ItemGroup>
-                <Select.ItemGroupLabel>Swimlanes</Select.ItemGroupLabel>
-                <For each={collection().items}>
-                  {(option) => (
-                    <Select.Item item={option}>
-                      <Select.ItemText>{option.name}</Select.ItemText>
-                      <Select.ItemIndicator />
-                    </Select.Item>
-                  )}
-                </For>
-              </Select.ItemGroup>
-            </Select.Content>
-          </Select.Positioner>
-        </Portal>
-        <Select.HiddenSelect />
-      </Select.Root>
+      />
     </Show>
   )
 }

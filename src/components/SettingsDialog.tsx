@@ -1,7 +1,6 @@
-import { createListCollection } from '@ark-ui/solid/collection'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ExternalLinkIcon, RotateCcwIcon } from 'lucide-solid'
-import { createEffect, createMemo, createSignal, For, type JSX, Show } from 'solid-js'
+import { createEffect, createSignal, For, type JSX, Show } from 'solid-js'
 import { Box, HStack, Stack } from 'styled-system/jsx'
 import * as Avatar from '~/components/ui/avatar'
 import { Badge } from '~/components/ui/badge'
@@ -11,7 +10,7 @@ import * as Dialog from '~/components/ui/dialog'
 import * as Field from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
 import * as SegmentGroup from '~/components/ui/segment-group'
-import * as Select from '~/components/ui/select'
+import { ComboSelect } from './ComboSelect'
 import * as Switch from '~/components/ui/switch'
 import * as Tabs from '~/components/ui/tabs'
 import { Text } from '~/components/ui/text'
@@ -199,11 +198,10 @@ function AccountTab() {
 
 // ---- Appearance -------------------------------------------------------------------
 
-const fontCollection = createListCollection({
-  items: [...FONT_PRESETS.map((f) => ({ id: f.id, label: f.label })), { id: 'custom', label: 'Custom…' }],
-  itemToValue: (f) => f.id,
-  itemToString: (f) => f.label,
-})
+const FONT_OPTIONS = [
+  ...FONT_PRESETS.map((f) => ({ id: f.id, label: f.label })),
+  { id: 'custom', label: 'Custom…' },
+]
 
 /** A labelled settings row: label and hint on the left, the control below or beside. */
 function Setting(props: { label: string; hint?: string; children: JSX.Element }) {
@@ -247,37 +245,17 @@ function AppearanceTab() {
 
       <Setting label="UI font" hint="Custom takes the name of any font installed on this computer.">
         <HStack gap="2" alignItems="flex-start">
-          <Select.Root
-            collection={fontCollection}
-            value={[prefs.font]}
-            onValueChange={(d) => d.value[0] && setPrefs('font', d.value[0])}
-            size="sm"
+          <ComboSelect
+            items={FONT_OPTIONS}
+            itemToValue={(f) => f.id}
+            itemToString={(f) => f.label}
+            value={prefs.font}
+            onChange={(id) => setPrefs('font', id)}
+            aria-label="UI font"
+            sameWidth
             width="48"
             flexShrink="0"
-            positioning={{ sameWidth: true }}
-          >
-            <Select.Control>
-              <Select.Trigger>
-                <Select.ValueText />
-                <Select.IndicatorGroup>
-                  <Select.Indicator />
-                </Select.IndicatorGroup>
-              </Select.Trigger>
-            </Select.Control>
-            <Select.Positioner>
-              <Select.Content>
-                <For each={fontCollection.items}>
-                  {(font) => (
-                    <Select.Item item={font}>
-                      <Select.ItemText>{font.label}</Select.ItemText>
-                      <Select.ItemIndicator />
-                    </Select.Item>
-                  )}
-                </For>
-              </Select.Content>
-            </Select.Positioner>
-            <Select.HiddenSelect />
-          </Select.Root>
+          />
           <Show when={prefs.font === 'custom'}>
             <Input
               size="sm"
@@ -344,7 +322,9 @@ function ColorsTab() {
     Object.keys(prefs.optionColors).length > 0 || Object.keys(prefs.surfaces).length > 0
 
   return (
-    <Stack gap="6" pt="2" maxH="60vh" overflowY="auto" pr="1">
+    // Its own scroll box, so it needs its own side padding: swatches and their focus rings would
+    // otherwise sit hard against (and be clipped by) its edges.
+    <Stack gap="6" pt="2" pb="2" px="4" maxH="60vh" overflowY="auto">
       <Text textStyle="sm" color="fg.muted">
         Colours are kept on this computer only; GitHub keeps its own.
       </Text>
@@ -429,16 +409,10 @@ const NO_FIELD = '__none__'
 
 /** Which field's colours tint the cards (Tag: a Security card is red). */
 function CardColorFieldSetting(props: { fields: SelectField[] }) {
-  const collection = createMemo(() =>
-    createListCollection({
-      items: [
-        { value: NO_FIELD, label: 'Nothing' },
-        ...props.fields.map((f) => ({ value: f.name, label: f.name })),
-      ],
-      itemToValue: (o) => o.value,
-      itemToString: (o) => o.label,
-    }),
-  )
+  const options = () => [
+    { value: NO_FIELD, label: 'Nothing' },
+    ...props.fields.map((f) => ({ value: f.name, label: f.name })),
+  ]
   // A saved field this project lacks shows as "Nothing" (and colours nothing).
   const value = () =>
     props.fields.some((f) => f.name === prefs.cardColorField) ? prefs.cardColorField! : NO_FIELD
@@ -455,39 +429,16 @@ function CardColorFieldSetting(props: { fields: SelectField[] }) {
         </Text>
       </Stack>
       <ColorRow label={<Text textStyle="sm">Colour cards by</Text>}>
-        <Select.Root
-          collection={collection()}
-          value={[value()]}
-          onValueChange={(d) => {
-            const v = d.value[0]
-            if (v) setPrefs('cardColorField', v === NO_FIELD ? null : v)
-          }}
-          size="sm"
+        <ComboSelect
+          items={options()}
+          itemToValue={(o) => o.value}
+          itemToString={(o) => o.label}
+          value={value()}
+          onChange={(v) => setPrefs('cardColorField', v === NO_FIELD ? null : v)}
+          aria-label="Colour cards by"
+          sameWidth
           width="48"
-          positioning={{ sameWidth: true }}
-        >
-          <Select.Control>
-            <Select.Trigger>
-              <Select.ValueText />
-              <Select.IndicatorGroup>
-                <Select.Indicator />
-              </Select.IndicatorGroup>
-            </Select.Trigger>
-          </Select.Control>
-          <Select.Positioner>
-            <Select.Content>
-              <For each={collection().items}>
-                {(option) => (
-                  <Select.Item item={option}>
-                    <Select.ItemText>{option.label}</Select.ItemText>
-                    <Select.ItemIndicator />
-                  </Select.Item>
-                )}
-              </For>
-            </Select.Content>
-          </Select.Positioner>
-          <Select.HiddenSelect />
-        </Select.Root>
+        />
       </ColorRow>
     </Stack>
   )

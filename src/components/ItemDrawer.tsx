@@ -1,10 +1,8 @@
-import { createListCollection } from '@ark-ui/solid/collection'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import { ExternalLinkIcon } from 'lucide-solid'
 import {
   type Component,
   createEffect,
-  createMemo,
   createSignal,
   For,
   type JSX,
@@ -20,13 +18,13 @@ import * as Dialog from '~/components/ui/dialog'
 import * as Drawer from '~/components/ui/drawer'
 import * as Field from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
-import * as Select from '~/components/ui/select'
 import { Text } from '~/components/ui/text'
 import { Textarea } from '~/components/ui/textarea'
 import type { BoardItem, StatusOption } from '~/lib/github'
 import { labelPalette, paletteName, paletteStyle } from '~/lib/palettes'
 import { paletteFor, prefs } from '~/lib/prefs'
 import { app } from '~/lib/store'
+import { ComboSelect } from './ComboSelect'
 import { ItemKindIcon, itemReference } from './ItemKindIcon'
 import { Markdown } from './Markdown'
 import { SwatchPicker } from './SwatchPicker'
@@ -194,61 +192,32 @@ function OptionSelect(props: {
   disabled?: boolean
   onChange: (optionId: string | null) => void
 }) {
-  const collection = createMemo(() =>
-    createListCollection({
-      items: [
-        { id: NONE, name: `No ${props.label}`, color: 'GRAY' },
-        ...props.options.map((o) => ({ id: o.id, name: o.name, color: o.color })),
-      ],
-      itemToValue: (o) => o.id,
-      itemToString: (o) => o.name,
-    }),
-  )
+  const options = () => [
+    { id: NONE, name: `No ${props.label}`, color: 'GRAY' },
+    ...props.options.map((o) => ({ id: o.id, name: o.name, color: o.color })),
+  ]
 
   return (
-    <Select.Root
-      collection={collection()}
-      value={[props.value ?? NONE]}
-      onValueChange={(d) => {
-        const id = d.value[0]
-        if (id) props.onChange(id === NONE ? null : id)
-      }}
+    <ComboSelect
+      label={props.label}
+      items={options()}
+      itemToValue={(o) => o.id}
+      itemToString={(o) => o.name}
+      renderItem={(option) => (
+        <Badge
+          size="sm"
+          colorPalette={paletteName(paletteFor(option))}
+          style={paletteStyle(paletteFor(option))}
+        >
+          {option.name}
+        </Badge>
+      )}
+      value={props.value ?? NONE}
+      onChange={(id) => props.onChange(id === NONE ? null : id)}
       disabled={props.disabled}
-      size="sm"
+      sameWidth
       width="full"
-      positioning={{ sameWidth: true }}
-    >
-      <Select.Label>{props.label}</Select.Label>
-      <Select.Control>
-        <Select.Trigger>
-          <Select.ValueText />
-          <Select.IndicatorGroup>
-            <Select.Indicator />
-          </Select.IndicatorGroup>
-        </Select.Trigger>
-      </Select.Control>
-      <Select.Positioner>
-        <Select.Content>
-          <For each={collection().items}>
-            {(option) => (
-              <Select.Item item={option}>
-                <Select.ItemText>
-                  <Badge
-                    size="sm"
-                    colorPalette={paletteName(paletteFor(option))}
-                    style={paletteStyle(paletteFor(option))}
-                  >
-                    {option.name}
-                  </Badge>
-                </Select.ItemText>
-                <Select.ItemIndicator />
-              </Select.Item>
-            )}
-          </For>
-        </Select.Content>
-      </Select.Positioner>
-      <Select.HiddenSelect />
-    </Select.Root>
+    />
   )
 }
 
