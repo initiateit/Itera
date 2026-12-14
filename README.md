@@ -1,6 +1,6 @@
-# Kanban
+# Itera
 
-A desktop Kanban client for **GitHub Projects v2**, built with Tauri v2, SolidJS and Park UI.
+Itera is a desktop Kanban client for **GitHub Projects v2**, built with Tauri v2, SolidJS and Park UI.
 
 - One column per option of the project's **Status** field (plus "No Status" when needed).
 - Drag cards between and within columns. The board updates right away, then GitHub is updated

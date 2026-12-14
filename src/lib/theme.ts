@@ -12,7 +12,7 @@ export type ThemePreference = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 
 // A UI preference, not a secret, so localStorage is fine.
-const STORAGE_KEY = 'kanban.theme'
+const STORAGE_KEY = 'itera.theme'
 
 // The `canvas` token (neutral gray.1) for each theme, used as the native
 // window background so it matches the page.

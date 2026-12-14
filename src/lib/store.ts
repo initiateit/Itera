@@ -130,9 +130,9 @@ interface State {
 
 // Which project was open last is a harmless UI preference, so it may live in
 // localStorage; the token never does (it is in the OS keyring, see lib.rs).
-const LAST_PROJECT_KEY = 'kanban.lastProjectId'
+const LAST_PROJECT_KEY = 'itera.lastProjectId'
 /** Per project: the swimlane field id, or "none". Unset follows the GitHub view. */
-const groupByKey = (projectId: string) => `kanban.groupBy.${projectId}`
+const groupByKey = (projectId: string) => `itera.groupBy.${projectId}`
 
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : typeof e === 'string' ? e : 'Unknown error'

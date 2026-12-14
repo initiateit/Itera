@@ -1,7 +1,7 @@
 {
-  "name": "kanban",
+  "name": "itera",
   "version": "0.1.0",
-  "description": "Desktop Kanban client for GitHub Projects v2",
+  "description": "Itera: a desktop Kanban client for GitHub Projects v2",
   "type": "module",
   "scripts": {
     "prepare": "panda codegen",

@@ -574,11 +574,12 @@ export function updateDraftIssue(
 // Card colour
 //
 // A card's own colour lives in its description as an HTML comment, which
-// GitHub does not render: `<!-- kanban:color=#3b82f6 -->` or `=blue`. So it
+// GitHub does not render: `<!-- itera:color=#3b82f6 -->` or `=blue`. So it
 // travels with the issue, pull request or draft, and every copy of the app
-// sees it.
+// sees it. Keys written before the app was renamed say `kanban:color`; they are
+// still read, and replaced with the new name when the colour is next changed.
 
-const CARD_COLOR = /[ \t]*<!--\s*kanban:color=([#\w]+)\s*-->[ \t]*(\r?\n)?/g
+const CARD_COLOR = /[ \t]*<!--\s*(?:itera|kanban):color=([#\w]+)\s*-->[ \t]*(\r?\n)?/g
 
 export const parseCardColor = (body: string): ColorChoice | null => {
   for (const m of body.matchAll(CARD_COLOR)) {
@@ -594,7 +595,7 @@ export const stripCardColor = (body: string) => body.replace(CARD_COLOR, '').tri
 export const withCardColor = (body: string, color: ColorChoice | null) => {
   const text = stripCardColor(body)
   if (!color) return text
-  const key = `<!-- kanban:color=${color} -->`
+  const key = `<!-- itera:color=${color} -->`
   return text ? `${text}\n\n${key}` : key
 }
 

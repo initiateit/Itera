@@ -1,4 +1,6 @@
 /* @refresh reload */
+// First: renames the old `kanban.*` storage keys before any module reads them.
+import './lib/migrate-storage'
 import { render } from 'solid-js/web'
 import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/outfit/index.css'

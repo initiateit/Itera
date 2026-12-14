@@ -47,7 +47,7 @@ export const SURFACES: { id: Surface; label: string; hint: string }[] = [
   { id: 'lanes', label: 'Swimlanes', hint: 'Band behind each swimlane' },
 ]
 
-const KEY = 'kanban.prefs'
+const KEY = 'itera.prefs'
 
 const DEFAULTS: Prefs = {
   font: 'system',

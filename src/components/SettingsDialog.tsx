@@ -34,7 +34,7 @@ import { SwatchPicker } from './SwatchPicker'
 // Classic PAT scopes: `project` (read/write Projects), `repo` (issues and PRs
 // in private repos), `read:org` (list organization projects).
 const NEW_TOKEN_URL =
-  'https://github.com/settings/tokens/new?scopes=project,repo,read:org&description=Kanban%20desktop'
+  'https://github.com/settings/tokens/new?scopes=project,repo,read:org&description=Itera%20desktop'
 
 type Tab = 'account' | 'appearance' | 'colors'
 
