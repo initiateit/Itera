@@ -1,13 +1,21 @@
 <p align="center">
-  <img src="brand/logo.svg" width="96" alt="">
+  <img src="brand/logo.svg" width="96" height="96" alt="">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="brand/mark-white.svg"
+    >
+    <img
+      src="brand/mark.svg"
+      height="44"
+      alt="Itera"
+      style="position: relative; top: -20px; left: 10px;"
+    >
+  </picture>
 </p>
 
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-white.svg">
-    <img src="brand/mark.svg" height="44" alt="Itera">
-  </picture>
-</h1>
+<br>
+<hr style="background:#f2f2f2;">
 
 <p align="center">A desktop Kanban client for GitHub Projects v2.</p>
 
