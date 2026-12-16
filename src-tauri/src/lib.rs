@@ -80,12 +80,57 @@ fn migrate_webview_data() {
     }
 }
 
+/// The size the taskbar draws app icons at (46 px here, set with Windhawk; the
+/// Windows 11 default is 24). icon.ico has a frame of exactly this size (see
+/// scripts/build-icons.mjs), so the taskbar shows it without rescaling.
+#[cfg(windows)]
+const TASKBAR_ICON_PX: i32 = 46;
+
+/// Gives the window a large (taskbar) icon. Tauri only sets the small one, from
+/// the 32 px frame, so the taskbar enlarged that, blurring it and smearing its
+/// edges. This loads the icon from the exe's own resource at
+/// TASKBAR_ICON_PX instead.
+#[cfg(windows)]
+fn set_taskbar_icon(window: &tauri::WebviewWindow) {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        ICON_BIG, IMAGE_ICON, LR_DEFAULTCOLOR, LoadImageW, SendMessageW, WM_SETICON,
+    };
+    /// The resource tauri-build embeds icons/icon.ico as.
+    const APP_ICON_RESOURCE_ID: usize = 32512;
+
+    let Ok(hwnd) = window.hwnd() else { return };
+    // SAFETY: plain Win32 calls on this process's module and our own window.
+    // The icon handle is kept for the life of the window, so it is not freed.
+    unsafe {
+        let module = GetModuleHandleW(std::ptr::null());
+        let icon = LoadImageW(
+            module,
+            APP_ICON_RESOURCE_ID as *const u16,
+            IMAGE_ICON,
+            TASKBAR_ICON_PX,
+            TASKBAR_ICON_PX,
+            LR_DEFAULTCOLOR,
+        );
+        if !icon.is_null() {
+            SendMessageW(hwnd.0 as _, WM_SETICON, ICON_BIG as usize, icon as isize);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
     migrate_webview_data();
 
     tauri::Builder::default()
+        .setup(|_app| {
+            #[cfg(windows)]
+            if let Some(window) = tauri::Manager::get_webview_window(_app, "main") {
+                set_taskbar_icon(&window);
+            }
+            Ok(())
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .invoke_handler(tauri::generate_handler![get_token, set_token, delete_token])

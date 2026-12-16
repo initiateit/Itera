@@ -6,6 +6,7 @@ import { Header } from '~/components/Header'
 import { ItemDrawer } from '~/components/ItemDrawer'
 import { NewDraftDialog } from '~/components/NewDraftDialog'
 import { SettingsDialog } from '~/components/SettingsDialog'
+import { ViewTabs } from '~/components/ViewTabs'
 import { Toaster } from '~/components/ui/toast'
 import { app } from '~/lib/store'
 
@@ -34,6 +35,7 @@ export default function App() {
     <>
       <Flex direction="column" h="100vh" overflow="hidden">
         <Header />
+        <ViewTabs />
         <BoardView />
       </Flex>
       <ItemDrawer />

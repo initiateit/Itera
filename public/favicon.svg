@@ -1,16 +1,104 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 50.922 50.922">
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32">
   <defs>
     <style>
-      .cls-1{fill:#86ead4}
-      .cls-2{fill:#1e5245}
+      .cls-1 {
+        fill: url(#linear-gradient-2);
+      }
+
+      .cls-2 {
+        fill: #09362b;
+      }
+
+      .cls-3 {
+        fill: none;
+      }
+
+      .cls-4 {
+        clip-path: url(#clippath-1);
+      }
+
+      .cls-5, .cls-6, .cls-7 {
+        isolation: isolate;
+      }
+
+      .cls-6 {
+        opacity: .38;
+        stroke: #fff;
+        stroke-miterlimit: 10;
+        stroke-width: .44px;
+      }
+
+      .cls-6, .cls-7 {
+        fill: #86ead4;
+      }
+
+      .cls-8 {
+        mix-blend-mode: color-burn;
+        opacity: .53;
+      }
+
+      .cls-7 {
+        mix-blend-mode: multiply;
+        opacity: .3;
+      }
+
+      .cls-9 {
+        fill: url(#linear-gradient);
+      }
+
+      .cls-10 {
+        clip-path: url(#clippath);
+      }
     </style>
+    <clipPath id="clippath">
+      <rect class="cls-3" x="1.78" y="1.78" width="28.44" height="28.44" rx="5.42" ry="5.42"/>
+    </clipPath>
+    <linearGradient id="linear-gradient" x1="11.9" y1="567.21" x2="32.79" y2="584.37" gradientTransform="translate(0 -554.58)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#86ead4"/>
+      <stop offset=".6" stop-color="#6cc4b0"/>
+      <stop offset=".8" stop-color="#529e8d"/>
+      <stop offset=".9" stop-color="#397869"/>
+      <stop offset="1" stop-color="#1f5346"/>
+      <stop offset="1" stop-color="#1f5245"/>
+      <stop offset="1" stop-color="#1e5245"/>
+    </linearGradient>
+    <clipPath id="clippath-1">
+      <rect class="cls-3" x="1.24" y="1.24" width="30.31" height="30.76" rx="3.82" ry="3.82"/>
+    </clipPath>
+    <linearGradient id="linear-gradient-2" x1="11.16" y1="566.98" x2="38.45" y2="589.29" gradientTransform="translate(0 -554.58)" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#86ead4"/>
+      <stop offset=".6" stop-color="#6cc4b0"/>
+      <stop offset=".8" stop-color="#529e8d"/>
+      <stop offset=".9" stop-color="#397869"/>
+      <stop offset="1" stop-color="#1f5346"/>
+      <stop offset="1" stop-color="#1f5245"/>
+      <stop offset="1" stop-color="#1e5245"/>
+    </linearGradient>
   </defs>
-  <title>Asset 1</title>
-  <g id="Layer_1" data-name="Layer 1">
-    <path d="M5.658 50.922 C4.102 50.922 2.77 50.368 1.662 49.26 C0.554 48.152 0 46.82 0 45.264 L0 5.658 C0 4.102 0.554 2.77 1.662 1.662 C2.77 0.554 4.102 0 5.658 0 L45.264 0 C46.82 0 48.152 0.554 49.26 1.662 C50.368 2.77 50.922 4.102 50.922 5.658 L50.922 45.264 C50.922 46.82 50.368 48.152 49.26 49.26 C48.152 50.368 46.82 50.922 45.264 50.922 Z" class="cls-1"/>
-    <path d="M14.145 11.316 C13.344 11.316 12.672 11.617 12.129 12.219 C11.587 12.82 11.316 13.566 11.316 14.456 L11.316 39.573 C11.316 40.463 11.587 41.209 12.129 41.81 C12.672 42.412 13.344 42.713 14.145 42.713 C14.947 42.713 15.619 42.412 16.161 41.81 C16.703 41.209 16.974 40.463 16.974 39.573 L16.974 14.456 C16.974 13.566 16.703 12.82 16.161 12.219 C15.619 11.617 14.947 11.316 14.145 11.316 Z" class="cls-2"/>
-    <path d="M36.777 11.316 C35.976 11.316 35.304 11.587 34.761 12.129 C34.219 12.672 33.948 13.344 33.948 14.145 L33.948 31.119 C33.948 31.921 34.219 32.593 34.761 33.135 C35.304 33.677 35.976 33.948 36.777 33.948 C37.579 33.948 38.251 33.677 38.793 33.135 C39.335 32.593 39.606 31.921 39.606 31.119 L39.606 14.145 C39.606 13.344 39.335 12.672 38.793 12.129 C38.251 11.587 37.579 11.316 36.777 11.316 Z" class="cls-2"/>
-    <path d="M25.461 11.316 C24.66 11.316 23.988 11.631 23.445 12.262 C22.903 12.892 22.632 13.673 22.632 14.605 L22.632 24.472 C22.632 25.404 22.903 26.185 23.445 26.816 C23.988 27.446 24.66 27.761 25.461 27.761 C26.263 27.761 26.935 27.446 27.477 26.816 C28.019 26.185 28.29 25.404 28.29 24.472 L28.29 14.605 C28.29 13.673 28.019 12.892 27.477 12.262 C26.935 11.631 26.263 11.316 25.461 11.316 Z" class="cls-2"/>
+  <g class="cls-5">
+    <g id="Layer_11" data-name="Layer 11">
+      <g class="cls-10">
+        <g>
+          <rect class="cls-9" x="0" y="0" width="32" height="32"/>
+          <g class="cls-8">
+            <g class="cls-4">
+              <g>
+                <rect class="cls-1" x="-1.51" y="-1.51" width="36" height="36.53" rx="5.42" ry="5.42"/>
+                <path class="cls-7" d="M30.22.36c1.07,0,1.87.36,2.58,1.24s1.07,1.69,1.07,2.84v18.58c0,5.69-4.53,10.22-10.13,10.22H2.67c-1.07,0-1.87.27-1.87-.98V4.27c0-1.07.36-1.96,1.07-2.84S3.47.18,4.44.18h25.78v.18Z"/>
+              </g>
+            </g>
+          </g>
+          <rect class="cls-6" x="4" y="3.91" width="23.91" height="23.91" rx="3.82" ry="3.82"/>
+          <rect class="cls-3" x="4" y="3.91" width="23.91" height="23.91" rx="3.82" ry="3.82"/>
+          <g>
+            <rect class="cls-2" x="6.13" y="7.02" width="3.47" height="17.69" rx="1.6" ry="1.6"/>
+            <rect class="cls-2" x="22.49" y="7.02" width="3.47" height="12.8" rx="1.6" ry="1.6"/>
+            <rect class="cls-2" x="16.98" y="7.02" width="3.47" height="7.73" rx="1.6" ry="1.6"/>
+            <rect class="cls-2" x="11.56" y="7.02" width="3.47" height="11.11" rx="1.6" ry="1.6"/>
+          </g>
+        </g>
+      </g>
+    </g>
   </g>
 </svg>

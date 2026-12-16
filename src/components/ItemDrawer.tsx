@@ -1,5 +1,5 @@
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { ExternalLinkIcon } from 'lucide-solid'
+import { ArchiveIcon, ArchiveRestoreIcon, CircleDotIcon, ExternalLinkIcon } from 'lucide-solid'
 import {
   type Component,
   createEffect,
@@ -7,6 +7,7 @@ import {
   For,
   type JSX,
   on,
+  onCleanup,
   Show,
 } from 'solid-js'
 import { Grid, HStack, Stack, Wrap } from 'styled-system/jsx'
@@ -20,7 +21,7 @@ import * as Field from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
 import { Text } from '~/components/ui/text'
 import { Textarea } from '~/components/ui/textarea'
-import type { BoardItem, StatusOption } from '~/lib/github'
+import { type BoardItem, fetchIssueRepos, type RepoOption, type StatusOption } from '~/lib/github'
 import { labelPalette, paletteName, paletteStyle } from '~/lib/palettes'
 import { paletteFor, prefs } from '~/lib/prefs'
 import { app } from '~/lib/store'
@@ -87,6 +88,7 @@ export function ItemDrawer() {
 function ItemDetails(props: { item: BoardItem; parts: Parts }) {
   const P = props.parts
   const isDraft = () => props.item.kind === 'DRAFT_ISSUE'
+  const archived = () => props.item.archived
   const kindNoun = () =>
     isDraft() ? 'draft' : props.item.kind === 'PULL_REQUEST' ? 'pull request' : 'issue'
 
@@ -109,9 +111,25 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
 
       <P.Body>
         <Stack gap="6">
-          <FieldSelects item={props.item} />
+          <Show when={archived()}>
+            <HStack
+              gap="2"
+              px="3"
+              py="2"
+              borderWidth="1px"
+              borderRadius="l2"
+              bg="gray.subtle.bg"
+              color="fg.muted"
+              textStyle="sm"
+            >
+              <ArchiveIcon size={16} />
+              Archived: it is off the board. Restore it to change it.
+            </HStack>
+          </Show>
 
-          <Show when={props.item.kind !== 'REDACTED' && props.item.contentId}>
+          <FieldSelects item={props.item} disabled={archived()} />
+
+          <Show when={!archived() && props.item.kind !== 'REDACTED' && props.item.contentId}>
             <Stack gap="1.5">
               <Text textStyle="sm" fontWeight="medium">
                 Card colour
@@ -162,22 +180,46 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
             </Stack>
           </Show>
 
-          <Show when={isDraft()} fallback={<ReadOnlyBody body={props.item.body} />}>
+          <Show
+            when={isDraft() && !archived()}
+            fallback={<ReadOnlyBody body={props.item.body} />}
+          >
             <DraftEditor item={props.item} />
           </Show>
         </Stack>
       </P.Body>
 
-      <Show when={props.item.url}>
-        {(url) => (
-          <P.Footer>
-            <Button variant="outline" onClick={() => void openUrl(url())}>
-              Open on GitHub
-              <ExternalLinkIcon />
+      <P.Footer>
+        <HStack gap="2" width="full">
+          <Show
+            when={archived()}
+            fallback={
+              <Button variant="outline" onClick={() => app.archiveItem(props.item.id)}>
+                <ArchiveIcon />
+                Archive
+              </Button>
+            }
+          >
+            <Button variant="outline" onClick={() => app.restoreItem(props.item.id)}>
+              <ArchiveRestoreIcon />
+              Restore
             </Button>
-          </P.Footer>
-        )}
-      </Show>
+          </Show>
+          <HStack gap="2" flex="1" justify="flex-end">
+            <Show when={isDraft() && !archived()}>
+              <ConvertToIssue item={props.item} />
+            </Show>
+            <Show when={props.item.url}>
+              {(url) => (
+                <Button variant="outline" onClick={() => void openUrl(url())}>
+                  Open on GitHub
+                  <ExternalLinkIcon />
+                </Button>
+              )}
+            </Show>
+          </HStack>
+        </HStack>
+      </P.Footer>
     </>
   )
 }
@@ -222,7 +264,7 @@ function OptionSelect(props: {
 }
 
 /** Status plus every other single-select field (Tag, Priority, Size, ...). */
-function FieldSelects(props: { item: BoardItem }) {
+function FieldSelects(props: { item: BoardItem; disabled?: boolean }) {
   const { state, statusOptions } = app
   return (
     // As many columns as fit: four in the modal, two in a drawer.
@@ -231,7 +273,7 @@ function FieldSelects(props: { item: BoardItem }) {
         label={state.board?.status?.name ?? 'Status'}
         options={statusOptions()}
         value={props.item.statusId}
-        disabled={!state.board?.status}
+        disabled={props.disabled || !state.board?.status}
         onChange={(id) => app.setStatus(props.item.id, id)}
       />
       <For each={state.board?.groupFields ?? []}>
@@ -240,6 +282,7 @@ function FieldSelects(props: { item: BoardItem }) {
             label={field.name}
             options={field.options}
             value={props.item.selects[field.id] ?? null}
+            disabled={props.disabled}
             onChange={(id) => app.setField(props.item.id, field.id, id)}
           />
         )}
@@ -324,5 +367,104 @@ function DraftEditor(props: { item: BoardItem }) {
         </HStack>
       </Stack>
     </form>
+  )
+}
+
+/**
+ * "Convert to issue": picks a repository (the project's linked ones first),
+ * then asks GitHub to turn the draft into an issue there. The card stays put.
+ */
+function ConvertToIssue(props: { item: BoardItem }) {
+  const [picking, setPicking] = createSignal(false)
+  const [repos, setRepos] = createSignal<RepoOption[] | null>(null)
+  const [loadError, setLoadError] = createSignal<string | null>(null)
+  const [repoId, setRepoId] = createSignal<string | null>(null)
+  const [busy, setBusy] = createSignal(false)
+  let alive = true
+  onCleanup(() => {
+    alive = false
+  })
+
+  // Close the picker when a different draft is shown.
+  createEffect(on(() => props.item.id, () => setPicking(false), { defer: true }))
+
+  async function start() {
+    setPicking(true)
+    if (repos()) return
+    const { state } = app
+    if (!state.token || !state.board) return
+    setLoadError(null)
+    try {
+      const list = await fetchIssueRepos(state.token, state.board.project.id)
+      if (!alive) return
+      setRepos(list)
+      if (!repoId() && list.length) setRepoId(list[0].id)
+    } catch (e) {
+      if (alive) setLoadError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function convert() {
+    const id = repoId()
+    if (!id) return
+    setBusy(true)
+    const ok = await app.convertDraft(props.item.id, id)
+    if (!alive) return
+    setBusy(false)
+    if (ok) setPicking(false)
+  }
+
+  return (
+    <Show
+      when={picking()}
+      fallback={
+        <Button variant="outline" onClick={() => void start()}>
+          <CircleDotIcon />
+          Convert to issue
+        </Button>
+      }
+    >
+      <HStack gap="2" width="full" justify="flex-end">
+        <Show
+          when={repos()}
+          fallback={
+            <Text textStyle="sm" color={loadError() ? 'error' : 'fg.muted'} flex="1" truncate>
+              {loadError() ?? 'Loading repositories…'}
+            </Text>
+          }
+        >
+          {(list) => (
+            <Show
+              when={list().length > 0}
+              fallback={
+                <Text textStyle="sm" color="fg.muted" flex="1">
+                  No repositories this token can open issues in.
+                </Text>
+              }
+            >
+              <ComboSelect
+                aria-label="Repository"
+                placeholder="Repository"
+                items={list()}
+                itemToValue={(r) => r.id}
+                itemToString={(r) => r.nameWithOwner}
+                groupBy={(r) => (r.linked ? 'Linked to this project' : 'Your repositories')}
+                value={repoId()}
+                onChange={setRepoId}
+                disabled={busy()}
+                width="full"
+                sameWidth
+              />
+            </Show>
+          )}
+        </Show>
+        <Button variant="outline" disabled={busy()} onClick={() => setPicking(false)}>
+          Cancel
+        </Button>
+        <Button loading={busy()} disabled={!repoId()} onClick={() => void convert()}>
+          Convert
+        </Button>
+      </HStack>
+    </Show>
   )
 }

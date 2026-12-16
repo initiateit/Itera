@@ -19,6 +19,7 @@ import { fitWindowToContent } from '~/lib/fit-window'
 import { paletteName, paletteStyle } from '~/lib/palettes'
 import { paletteFor, surfaceStyle } from '~/lib/prefs'
 import { app, type Lane, NO_STATUS, NO_VALUE } from '~/lib/store'
+import { ArchiveView } from './ArchiveView'
 import { CardList, ColumnHeader, ColumnView } from './ColumnView'
 import { isCardData, isColumnData } from './dnd'
 
@@ -27,7 +28,13 @@ export function BoardView() {
 
   return (
     <Box flex="1" minH="0" position="relative">
-      <Switch fallback={<Board />}>
+      <Switch
+        fallback={
+          <Show when={state.view === 'archive'} fallback={<Board />}>
+            <ArchiveView />
+          </Show>
+        }
+      >
         <Match when={!state.ready}>
           <Center h="full">
             <Spinner size="lg" />
@@ -151,7 +158,7 @@ function Board() {
       <Show
         when={groupField()}
         fallback={
-          <HStack alignItems="stretch" gap="3" p="4" h="full" w="max-content">
+          <HStack alignItems="stretch" gap="3" p="4" h="full" w="max-content" minW="full">
             <Index each={columns()}>{(column) => <ColumnView column={column()} />}</Index>
           </HStack>
         }
@@ -172,6 +179,7 @@ function Board() {
               {(column) => (
                 <Box
                   w="72"
+                  flexGrow="1"
                   flexShrink="0"
                   borderWidth="1px"
                   borderRadius="l3"
@@ -252,6 +260,7 @@ function LaneView(props: { lane: Lane }) {
               <Stack
                 gap="0"
                 w="72"
+                flexGrow="1"
                 flexShrink="0"
                 borderWidth="1px"
                 borderRadius="l3"

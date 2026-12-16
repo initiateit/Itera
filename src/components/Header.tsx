@@ -54,7 +54,9 @@ export function Header() {
       px="4"
       py="3"
       pr={prefs.frameless ? '2' : '4'}
-      borderBottomWidth="1px"
+      // With a board open, the view tabs below draw the line instead.
+      borderBottomWidth={state.board ? '0' : '1px'}
+      pb={state.board ? '1' : '3'}
       flexShrink="0"
       data-tauri-drag-region={prefs.frameless ? '' : undefined}
     >

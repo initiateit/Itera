@@ -109,6 +109,10 @@ export interface BoardItem {
   statusId: string | null
   /** Single-select values by field id (option id); unset fields are absent. */
   selects: Record<string, string>
+  /** Hidden from the board; listed in the Archived view. */
+  archived: boolean
+  /** When the project item last changed (ISO): archiving counts, so it orders the archive. */
+  updatedAt: string
 }
 
 export interface Board {
@@ -118,8 +122,10 @@ export interface Board {
   groupFields: SelectField[]
   /** The swimlane field of the project's first board view on GitHub, if any. */
   defaultGroupFieldId: string | null
-  /** All items in the project's manual (position) order. */
+  /** Unarchived items in the project's manual (position) order. */
   items: BoardItem[]
+  /** Archived items, most recently changed first. */
+  archived: BoardItem[]
 }
 
 // ---------------------------------------------------------------------------
@@ -255,6 +261,7 @@ const BOARD = /* GraphQL */ `
             id
             type
             isArchived
+            updatedAt
             fieldValues(first: 30) {
               nodes {
                 ... on ProjectV2ItemFieldSingleSelectValue {
@@ -356,6 +363,7 @@ interface RawItem {
   id: string
   type: ItemKind
   isArchived: boolean
+  updatedAt: string
   fieldValues: {
     nodes: ({ optionId?: string; field?: { id?: string } } | null)[]
   }
@@ -430,10 +438,12 @@ const toItem = (raw: RawItem, statusFieldId: string | null): BoardItem => {
     labels: nonNull(c?.labels?.nodes),
     statusId: (statusFieldId && selects[statusFieldId]) || null,
     selects,
+    archived: raw.isArchived,
+    updatedAt: raw.updatedAt,
   }
 }
 
-/** Loads the project, its Status field and every unarchived item, paging as needed. */
+/** Loads the project, its Status field and every item (archived ones apart), paging as needed. */
 export async function fetchBoard(token: string, projectId: string): Promise<Board> {
   let cursor: string | null = null
   let project: ProjectSummary | null = null
@@ -441,6 +451,7 @@ export async function fetchBoard(token: string, projectId: string): Promise<Boar
   let groupFields: SelectField[] = []
   let defaultGroupFieldId: string | null = null
   const items: BoardItem[] = []
+  const archived: BoardItem[] = []
 
   for (let page = 0; page < 50; page++) {
     const data: RawBoardPage = await gql<RawBoardPage>(token, BOARD, { id: projectId, cursor })
@@ -454,17 +465,53 @@ export async function fetchBoard(token: string, projectId: string): Promise<Boar
       defaultGroupFieldId = pickDefaultGroupField(node.views, groupFields)
     }
     for (const raw of nonNull(node.items.nodes)) {
-      if (!raw.isArchived) items.push(toItem(raw, status?.id ?? null))
+      const item = toItem(raw, status?.id ?? null)
+      ;(item.archived ? archived : items).push(item)
     }
     if (!node.items.pageInfo.hasNextPage) break
     cursor = node.items.pageInfo.endCursor
   }
 
-  return { project: project!, status, groupFields, defaultGroupFieldId, items }
+  archived.sort(byUpdatedDesc)
+  return { project: project!, status, groupFields, defaultGroupFieldId, items, archived }
 }
+
+export const byUpdatedDesc = (a: BoardItem, b: BoardItem) =>
+  b.updatedAt.localeCompare(a.updatedAt)
 
 // ---------------------------------------------------------------------------
 // Mutations
+
+const ARCHIVE_ITEM = /* GraphQL */ `
+  mutation ArchiveItem($projectId: ID!, $itemId: ID!) {
+    archiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) {
+      item {
+        id
+      }
+    }
+  }
+`
+
+const UNARCHIVE_ITEM = /* GraphQL */ `
+  mutation UnarchiveItem($projectId: ID!, $itemId: ID!) {
+    unarchiveProjectV2Item(input: { projectId: $projectId, itemId: $itemId }) {
+      item {
+        id
+      }
+    }
+  }
+`
+
+/** Archives (hides from every view) or restores a project item. It is not deleted. */
+export function setArchived(
+  token: string,
+  args: { projectId: string; itemId: string; archived: boolean },
+) {
+  return gql(token, args.archived ? ARCHIVE_ITEM : UNARCHIVE_ITEM, {
+    projectId: args.projectId,
+    itemId: args.itemId,
+  })
+}
 
 const SET_STATUS = /* GraphQL */ `
   mutation SetStatus($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
@@ -568,6 +615,136 @@ export function updateDraftIssue(
   args: { draftIssueId: string; title: string; body: string },
 ) {
   return gql(token, UPDATE_DRAFT, args)
+}
+
+export interface RepoOption {
+  id: string
+  nameWithOwner: string
+  /** Linked to the project: listed first when picking where a draft goes. */
+  linked: boolean
+}
+
+const REPO_FIELDS = /* GraphQL */ `
+  fragment RepoFields on Repository {
+    id
+    nameWithOwner
+    isArchived
+    hasIssuesEnabled
+  }
+`
+
+const REPOS = /* GraphQL */ `
+  query Repos($projectId: ID!) {
+    node(id: $projectId) {
+      ... on ProjectV2 {
+        repositories(first: 50) {
+          nodes {
+            ...RepoFields
+          }
+        }
+      }
+    }
+    viewer {
+      repositories(
+        first: 100
+        isArchived: false
+        affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+        ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]
+        orderBy: { field: PUSHED_AT, direction: DESC }
+      ) {
+        nodes {
+          ...RepoFields
+        }
+      }
+    }
+  }
+  ${REPO_FIELDS}
+`
+
+type RawRepo = { id: string; nameWithOwner: string; isArchived: boolean; hasIssuesEnabled: boolean }
+
+/**
+ * Repositories a draft can become an issue in: the project's linked ones
+ * first, then the viewer's own and organisations', most recently pushed first.
+ * Archived repositories and those with issues turned off are left out.
+ */
+export async function fetchIssueRepos(token: string, projectId: string): Promise<RepoOption[]> {
+  const data = await gql<{
+    node: { repositories?: { nodes: (RawRepo | null)[] } } | null
+    viewer: { repositories: { nodes: (RawRepo | null)[] } }
+  }>(token, REPOS, { projectId })
+  const usable = (r: RawRepo) => !r.isArchived && r.hasIssuesEnabled
+  const linked = nonNull(data.node?.repositories?.nodes).filter(usable)
+  const seen = new Set(linked.map((r) => r.id))
+  const own = nonNull(data.viewer.repositories.nodes).filter((r) => usable(r) && !seen.has(r.id))
+  return [
+    ...linked.map((r) => ({ id: r.id, nameWithOwner: r.nameWithOwner, linked: true })),
+    ...own.map((r) => ({ id: r.id, nameWithOwner: r.nameWithOwner, linked: false })),
+  ]
+}
+
+const CONVERT_DRAFT = /* GraphQL */ `
+  mutation ConvertDraft($itemId: ID!, $repositoryId: ID!) {
+    convertProjectV2DraftIssueItemToIssue(input: { itemId: $itemId, repositoryId: $repositoryId }) {
+      item {
+        id
+        content {
+          ... on Issue {
+            id
+            number
+            url
+            state
+            repository {
+              nameWithOwner
+            }
+          }
+        }
+      }
+    }
+  }
+`
+
+export interface ConvertedIssue {
+  itemId: string
+  contentId: string
+  number: number
+  url: string
+  state: string
+  repo: string
+}
+
+/** Turns a draft into a real issue in `repositoryId`; it stays on the board. */
+export async function convertDraftToIssue(
+  token: string,
+  args: { itemId: string; repositoryId: string },
+): Promise<ConvertedIssue> {
+  const data = await gql<{
+    convertProjectV2DraftIssueItemToIssue: {
+      item: {
+        id: string
+        content: {
+          id?: string
+          number?: number
+          url?: string
+          state?: string
+          repository?: { nameWithOwner: string }
+        } | null
+      } | null
+    }
+  }>(token, CONVERT_DRAFT, args)
+  const item = data.convertProjectV2DraftIssueItemToIssue.item
+  const c = item?.content
+  if (!item || !c?.id || c.number == null || !c.url || !c.repository) {
+    throw new GraphQLError('GitHub did not return the new issue.')
+  }
+  return {
+    itemId: item.id,
+    contentId: c.id,
+    number: c.number,
+    url: c.url,
+    state: c.state ?? 'OPEN',
+    repo: c.repository.nameWithOwner,
+  }
 }
 
 // ---------------------------------------------------------------------------

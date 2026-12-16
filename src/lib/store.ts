@@ -11,6 +11,7 @@ import { type ColorChoice, labelPalette } from '~/lib/palettes'
 import { paletteFor, prefs } from '~/lib/prefs'
 import {
   addDraftIssue,
+  convertDraftToIssue,
   type Board,
   type BoardItem,
   fetchBoard,
@@ -19,6 +20,7 @@ import {
   GraphQLError,
   type ProjectSummary,
   type SelectField,
+  setArchived,
   setCardColor as setCardColorRemote,
   setItemPosition,
   setSingleSelect,
@@ -126,7 +128,11 @@ interface State {
   groupFieldId: string | null
   /** Lane ids the user has collapsed. */
   collapsedLanes: string[]
+  /** The board, or the list of archived items. */
+  view: View
 }
+
+export type View = 'board' | 'archive'
 
 // Which project was open last is a harmless UI preference, so it may live in
 // localStorage; the token never does (it is in the OS keyring, see lib.rs).
@@ -206,6 +212,7 @@ function createAppStore() {
     settingsOpen: false,
     groupFieldId: null,
     collapsedLanes: [],
+    view: 'board',
   })
 
   const statusOptions = createMemo<StatusOption[]>(() => state.board?.status?.options ?? [])
@@ -297,9 +304,14 @@ function createAppStore() {
     return lanes.filter((l) => (filtering ? l.visible > 0 : l.total > 0))
   })
 
-  /** Every field value, label and assignee on the board, for the filter combobox. */
+  /** Archived items that pass the search and filters, most recently changed first. */
+  const archivedItems = createMemo<BoardItem[]>(() =>
+    (state.board?.archived ?? []).filter((i) => matchesFilters(i, state.search, state.filters)),
+  )
+
+  /** Every field value, label and assignee in the project, for the filter combobox. */
   const filterOptions = createMemo<FilterOption[]>(() => {
-    const items = state.board?.items ?? []
+    const items = [...(state.board?.items ?? []), ...(state.board?.archived ?? [])]
     const labels = new Map<string, string>()
     const people = new Map<string, string>()
     for (const item of items) {
@@ -339,9 +351,12 @@ function createAppStore() {
     ]
   })
 
-  const selectedItem = createMemo(
-    () => state.board?.items.find((i) => i.id === state.selectedItemId) ?? null,
-  )
+  const findItem = (itemId: string | null) =>
+    state.board?.items.find((i) => i.id === itemId) ??
+    state.board?.archived.find((i) => i.id === itemId) ??
+    null
+
+  const selectedItem = createMemo(() => findItem(state.selectedItemId))
 
   const requireToken = () => {
     if (!state.token) throw new Error('No GitHub token configured.')
@@ -498,25 +513,33 @@ function createAppStore() {
   let queue: Promise<void> = Promise.resolve()
   let pending = 0
   let failedSinceIdle = false
+  /** Set by a change whose result only GitHub knows (where a restored card lands). */
+  let reloadWhenIdle = false
 
   /**
-   * Applies `optimistic` to the items right away, then runs `remote`. Mutations
-   * run one at a time in submission order, so GitHub sees moves in the same
-   * order the user made them. On failure the items go back to how they were
-   * before this change; once the queue drains after a failure the board is
-   * reloaded, so any later moves that built on the failed one are reconciled.
+   * Applies `optimistic` to the items (and `optimisticArchived` to the archived
+   * items) right away, then runs `remote`. Mutations run one at a time in
+   * submission order, so GitHub sees moves in the same order the user made
+   * them. On failure the items go back to how they were before this change;
+   * once the queue drains after a failure the board is reloaded, so any later
+   * moves that built on the failed one are reconciled.
    */
   function mutate(
     errorTitle: string,
     optimistic: (items: readonly BoardItem[]) => BoardItem[],
     remote: (token: string, projectId: string) => Promise<unknown>,
+    optimisticArchived?: (archived: readonly BoardItem[]) => BoardItem[],
   ) {
     const board = state.board
     if (!board || !state.token) return
     const projectId = board.project.id
     const token = state.token
     const snapshot = unwrap(board).items.slice()
-    setState('board', 'items', (items) => optimistic(items))
+    const archivedSnapshot = unwrap(board).archived.slice()
+    batch(() => {
+      setState('board', 'items', (items) => optimistic(items))
+      if (optimisticArchived) setState('board', 'archived', (a) => optimisticArchived(a))
+    })
 
     pending++
     queue = queue.then(async () => {
@@ -524,17 +547,61 @@ function createAppStore() {
         await remote(token, projectId)
       } catch (e) {
         failedSinceIdle = true
-        if (state.board?.project.id === projectId) setState('board', 'items', snapshot)
+        if (state.board?.project.id === projectId) {
+          batch(() => {
+            setState('board', 'items', snapshot)
+            setState('board', 'archived', archivedSnapshot)
+          })
+        }
         notifyError(errorTitle, e)
         handleAuthError(e)
       } finally {
         pending--
-        if (pending === 0 && failedSinceIdle) {
+        if (pending === 0 && (failedSinceIdle || reloadWhenIdle)) {
           failedSinceIdle = false
+          reloadWhenIdle = false
           if (state.board?.project.id === projectId) void loadBoard()
         }
       }
     })
+  }
+
+  /** Archives a card: off the board, into the Archived view. A toast offers Undo. */
+  function archiveItem(itemId: string) {
+    const item = state.board?.items.find((i) => i.id === itemId)
+    if (!item) return
+    const archived = { ...item, archived: true, updatedAt: new Date().toISOString() }
+    mutate(
+      'Could not archive the card',
+      (items) => items.filter((i) => i.id !== itemId),
+      (token, projectId) => setArchived(token, { projectId, itemId, archived: true }),
+      (list) => [archived, ...list.filter((i) => i.id !== itemId)],
+    )
+    if (state.selectedItemId === itemId) setState('selectedItemId', null)
+    toaster.create({
+      title: 'Archived',
+      description: item.title,
+      action: { label: 'Undo', onClick: () => restoreItem(itemId) },
+    })
+  }
+
+  /**
+   * Puts an archived card back on the board. It shows at the end until the
+   * board reloads (once the queue is idle) with the place GitHub gave it.
+   */
+  function restoreItem(itemId: string) {
+    const item = state.board?.archived.find((i) => i.id === itemId)
+    if (!item) return
+    const restored = { ...item, archived: false, updatedAt: new Date().toISOString() }
+    mutate(
+      'Could not restore the card',
+      (items) => [...items.filter((i) => i.id !== itemId), restored],
+      async (token, projectId) => {
+        await setArchived(token, { projectId, itemId, archived: false })
+        reloadWhenIdle = true
+      },
+      (list) => list.filter((i) => i.id !== itemId),
+    )
   }
 
   /**
@@ -654,6 +721,8 @@ function createAppStore() {
       labels: [],
       statusId,
       selects: statusId && board.status ? { [board.status.id]: statusId } : {},
+      archived: false,
+      updatedAt: new Date().toISOString(),
     }
     setState('board', 'items', (items) => [...items, draft])
   }
@@ -670,6 +739,47 @@ function createAppStore() {
       (token) =>
         updateDraftIssue(token, { draftIssueId, title, body: withCardColor(body, item.color) }),
     )
+  }
+
+  /**
+   * Turns a draft into an issue in `repositoryId`. Not optimistic: the card
+   * only changes once GitHub has made the issue. Resolves true on success.
+   */
+  async function convertDraft(itemId: string, repositoryId: string): Promise<boolean> {
+    const board = state.board
+    const token = state.token
+    const item = board?.items.find((i) => i.id === itemId)
+    if (!board || !token || !item || item.kind !== 'DRAFT_ISSUE') return false
+    const projectId = board.project.id
+    try {
+      // Wait for queued edits (a just-saved draft title) to reach GitHub first.
+      await queue
+      const issue = await convertDraftToIssue(token, { itemId, repositoryId })
+      if (state.board?.project.id !== projectId) return true
+      setState('board', 'items', (items) =>
+        items.map((i) =>
+          i.id === itemId
+            ? {
+                ...i,
+                id: issue.itemId,
+                kind: 'ISSUE',
+                contentId: issue.contentId,
+                number: issue.number,
+                url: issue.url,
+                repo: issue.repo,
+                state: issue.state,
+              }
+            : i,
+        ),
+      )
+      if (state.selectedItemId === itemId) setState('selectedItemId', issue.itemId)
+      toaster.create({ type: 'success', title: `Created ${issue.repo}#${issue.number}` })
+      return true
+    } catch (e) {
+      notifyError('Could not convert the draft', e)
+      handleAuthError(e)
+      return false
+    }
   }
 
   /** Sets (or with null, clears) a card's own colour, stored in its description. */
@@ -694,6 +804,7 @@ function createAppStore() {
     statusOptions,
     filterOptions,
     selectedItem,
+    archivedItems,
     init,
     saveToken,
     removeToken,
@@ -707,6 +818,9 @@ function createAppStore() {
     setField,
     createDraft,
     updateDraft,
+    convertDraft,
+    archiveItem,
+    restoreItem,
     setCardColor,
   }
 }

@@ -21,6 +21,7 @@ export function ColumnView(props: { column: Column }) {
     <Stack
       gap="0"
       w="72"
+      flexGrow="1"
       flexShrink="0"
       h="full"
       borderRadius="l3"
