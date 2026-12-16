@@ -7,7 +7,7 @@
     >
     <img
       src="brand/mark.svg"
-      height="44"
+      height="50"
       alt="Itera"
       style="position: relative; top: -20px; left: 10px;"
     >
