@@ -4,13 +4,14 @@ import {
   type Component,
   createEffect,
   createSignal,
+  createUniqueId,
   For,
   type JSX,
   on,
   onCleanup,
   Show,
 } from 'solid-js'
-import { Grid, HStack, Stack, Wrap } from 'styled-system/jsx'
+import { Box, Grid, HStack, Stack, Wrap } from 'styled-system/jsx'
 import * as Avatar from '~/components/ui/avatar'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
@@ -91,22 +92,28 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
   const archived = () => props.item.archived
   const kindNoun = () =>
     isDraft() ? 'draft' : props.item.kind === 'PULL_REQUEST' ? 'pull request' : 'issue'
+  const editingDraft = () => isDraft() && !archived()
+
+  // The draft form's state lives here so its buttons can sit in the footer.
+  const draft = createDraftForm(() => props.item)
+  const draftFormId = createUniqueId()
+  // While a repository is being picked, the convert controls take the footer's room.
+  const [picking, setPicking] = createSignal(false)
+  createEffect(on(() => props.item.id, () => setPicking(false), { defer: true }))
 
   return (
     <>
       <P.Header>
-        <HStack gap="1.5" color="fg.muted" textStyle="xs">
-          <ItemKindIcon item={props.item} />
-          <Text as="span" textStyle="xs">
-            {itemReference(props.item)}
-          </Text>
-          <Show when={props.item.state}>
-            <Text as="span" textStyle="xs">
-              · {props.item.state!.toLowerCase()}
-            </Text>
-          </Show>
-        </HStack>
-        <P.Title>{props.item.title}</P.Title>
+        <Stack gap="2.5">
+          <HStack gap="2" color="fg.muted" textStyle="sm">
+            <ItemKindIcon item={props.item} size={16} />
+            <Text as="span">{itemReference(props.item)}</Text>
+            <Show when={props.item.state}>
+              <Text as="span">· {props.item.state!.toLowerCase()}</Text>
+            </Show>
+          </HStack>
+          <P.Title>{props.item.title}</P.Title>
+        </Stack>
       </P.Header>
 
       <P.Body>
@@ -130,10 +137,8 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
           <FieldSelects item={props.item} disabled={archived()} />
 
           <Show when={!archived() && props.item.kind !== 'REDACTED' && props.item.contentId}>
-            <Stack gap="1.5">
-              <Text textStyle="sm" fontWeight="medium">
-                Card colour
-              </Text>
+            <Stack gap="2">
+              <SectionLabel>Card colour</SectionLabel>
               <SwatchPicker
                 label="Card colour"
                 value={props.item.color}
@@ -147,10 +152,8 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
           </Show>
 
           <Show when={props.item.labels.length > 0}>
-            <Stack gap="1.5">
-              <Text textStyle="sm" fontWeight="medium">
-                Labels
-              </Text>
+            <Stack gap="2">
+              <SectionLabel>Labels</SectionLabel>
               <Wrap gap="1.5">
                 <For each={props.item.labels}>
                   {(label) => <Badge colorPalette={labelPalette(label.color)}>{label.name}</Badge>}
@@ -160,10 +163,8 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
           </Show>
 
           <Show when={props.item.assignees.length > 0}>
-            <Stack gap="1.5">
-              <Text textStyle="sm" fontWeight="medium">
-                Assignees
-              </Text>
+            <Stack gap="2">
+              <SectionLabel>Assignees</SectionLabel>
               <Wrap gap="3">
                 <For each={props.item.assignees}>
                   {(person) => (
@@ -180,17 +181,14 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
             </Stack>
           </Show>
 
-          <Show
-            when={isDraft() && !archived()}
-            fallback={<ReadOnlyBody body={props.item.body} />}
-          >
-            <DraftEditor item={props.item} />
+          <Show when={editingDraft()} fallback={<ReadOnlyBody body={props.item.body} />}>
+            <DraftEditor form={draft} id={draftFormId} />
           </Show>
         </Stack>
       </P.Body>
 
       <P.Footer>
-        <HStack gap="2" width="full">
+        <HStack gap="2" width="full" flexWrap="wrap">
           <Show
             when={archived()}
             fallback={
@@ -206,8 +204,16 @@ function ItemDetails(props: { item: BoardItem; parts: Parts }) {
             </Button>
           </Show>
           <HStack gap="2" flex="1" justify="flex-end">
-            <Show when={isDraft() && !archived()}>
-              <ConvertToIssue item={props.item} />
+            <Show when={editingDraft()}>
+              <ConvertToIssue item={props.item} picking={picking()} onPickingChange={setPicking} />
+              <Show when={!picking()}>
+                <Button variant="outline" disabled={!draft.dirty()} onClick={draft.reset}>
+                  Discard
+                </Button>
+                <Button type="submit" form={draftFormId} disabled={!draft.canSave()}>
+                  Save draft
+                </Button>
+              </Show>
             </Show>
             <Show when={props.item.url}>
               {(url) => (
@@ -257,6 +263,7 @@ function OptionSelect(props: {
       value={props.value ?? NONE}
       onChange={(id) => props.onChange(id === NONE ? null : id)}
       disabled={props.disabled}
+      strongLabel
       sameWidth
       width="full"
     />
@@ -291,34 +298,45 @@ function FieldSelects(props: { item: BoardItem; disabled?: boolean }) {
   )
 }
 
+/** A section's heading in the details. */
+function SectionLabel(props: { children: JSX.Element }) {
+  return (
+    <Text textStyle="md" fontWeight="semibold">
+      {props.children}
+    </Text>
+  )
+}
+
 function ReadOnlyBody(props: { body: string }) {
   return (
-    <Stack gap="1.5">
-      <Text textStyle="sm" fontWeight="medium">
-        Description
-      </Text>
-      <Show
-        when={props.body.trim()}
-        fallback={
-          <Text textStyle="sm" color="fg.subtle">
-            No description provided.
-          </Text>
-        }
-      >
-        <Markdown>{props.body}</Markdown>
-      </Show>
+    <Stack gap="2">
+      <SectionLabel>Description</SectionLabel>
+      <Box px="4" py="3.5" borderWidth="1px" borderRadius="l2">
+        <Show
+          when={props.body.trim()}
+          fallback={
+            <Text textStyle="md" color="fg.subtle">
+              No description provided.
+            </Text>
+          }
+        >
+          <Markdown>{props.body}</Markdown>
+        </Show>
+      </Box>
     </Stack>
   )
 }
 
-function DraftEditor(props: { item: BoardItem }) {
+type DraftForm = ReturnType<typeof createDraftForm>
+
+/** Title and body being edited for a draft, reset when another draft is shown or it changes. */
+function createDraftForm(item: () => BoardItem) {
   const [title, setTitle] = createSignal('')
   const [body, setBody] = createSignal('')
 
-  // Reset the form when a different draft is shown (or it changes remotely).
   createEffect(
     on(
-      () => [props.item.id, props.item.title, props.item.body] as const,
+      () => [item().id, item().title, item().body] as const,
       ([, t, b]) => {
         setTitle(t)
         setBody(b)
@@ -326,45 +344,53 @@ function DraftEditor(props: { item: BoardItem }) {
     ),
   )
 
-  const dirty = () => title() !== props.item.title || body() !== props.item.body
+  const dirty = () => title() !== item().title || body() !== item().body
+  return {
+    title,
+    setTitle,
+    body,
+    setBody,
+    dirty,
+    canSave: () => dirty() && !!title().trim(),
+    reset: () => {
+      setTitle(item().title)
+      setBody(item().body)
+    },
+    save: () => app.updateDraft(item().id, title().trim(), body()),
+  }
+}
 
+/** The draft's fields; its Discard and Save buttons are in the footer (`form={id}`). */
+function DraftEditor(props: { form: DraftForm; id: string }) {
+  const f = props.form
   return (
     <form
+      id={props.id}
       onSubmit={(e) => {
         e.preventDefault()
-        if (title().trim() && dirty()) app.updateDraft(props.item.id, title().trim(), body())
+        if (f.canSave()) f.save()
       }}
     >
       <Stack gap="4">
         <Field.Root>
-          <Field.Label>Title</Field.Label>
-          <Input value={title()} onInput={(e) => setTitle(e.currentTarget.value)} />
+          <Field.Label textStyle="md" fontWeight="semibold">
+            Title
+          </Field.Label>
+          <Input value={f.title()} onInput={(e) => f.setTitle(e.currentTarget.value)} />
         </Field.Root>
         <Field.Root>
-          <Field.Label>Description</Field.Label>
+          <Field.Label textStyle="md" fontWeight="semibold">
+            Description
+          </Field.Label>
           <Textarea
             rows={10}
+            textStyle="md"
+            py="3"
             placeholder="Markdown supported"
-            value={body()}
-            onInput={(e) => setBody(e.currentTarget.value)}
+            value={f.body()}
+            onInput={(e) => f.setBody(e.currentTarget.value)}
           />
         </Field.Root>
-        <HStack justify="flex-end">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!dirty()}
-            onClick={() => {
-              setTitle(props.item.title)
-              setBody(props.item.body)
-            }}
-          >
-            Discard
-          </Button>
-          <Button type="submit" size="sm" disabled={!dirty() || !title().trim()}>
-            Save draft
-          </Button>
-        </HStack>
       </Stack>
     </form>
   )
@@ -374,8 +400,13 @@ function DraftEditor(props: { item: BoardItem }) {
  * "Convert to issue": picks a repository (the project's linked ones first),
  * then asks GitHub to turn the draft into an issue there. The card stays put.
  */
-function ConvertToIssue(props: { item: BoardItem }) {
-  const [picking, setPicking] = createSignal(false)
+function ConvertToIssue(props: {
+  item: BoardItem
+  picking: boolean
+  onPickingChange: (picking: boolean) => void
+}) {
+  const picking = () => props.picking
+  const setPicking = (v: boolean) => props.onPickingChange(v)
   const [repos, setRepos] = createSignal<RepoOption[] | null>(null)
   const [loadError, setLoadError] = createSignal<string | null>(null)
   const [repoId, setRepoId] = createSignal<string | null>(null)
@@ -384,9 +415,6 @@ function ConvertToIssue(props: { item: BoardItem }) {
   onCleanup(() => {
     alive = false
   })
-
-  // Close the picker when a different draft is shown.
-  createEffect(on(() => props.item.id, () => setPicking(false), { defer: true }))
 
   async function start() {
     setPicking(true)

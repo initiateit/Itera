@@ -17,6 +17,8 @@ export interface ComboSelectProps<T> {
   /** What a row shows; defaults to the item's string. */
   renderItem?: (item: T) => JSX.Element
   label?: string
+  /** A section heading (bigger, bold) instead of a form label. */
+  strongLabel?: boolean
   placeholder?: string
   /** An icon inside the box, before the text. */
   icon?: JSX.Element
@@ -117,7 +119,12 @@ export function ComboSelect<T>(props: ComboSelectProps<T>) {
       flexShrink={props.flexShrink}
     >
       <Show when={props.label}>
-        <Combobox.Label>{props.label}</Combobox.Label>
+        <Combobox.Label
+          textStyle={props.strongLabel ? 'md' : undefined}
+          fontWeight={props.strongLabel ? 'semibold' : undefined}
+        >
+          {props.label}
+        </Combobox.Label>
       </Show>
       <Combobox.Control>
         <Show when={props.icon}>

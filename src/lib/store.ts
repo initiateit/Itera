@@ -683,8 +683,16 @@ function createAppStore() {
     )
   }
 
-  /** Creates a draft issue, then sets its Status to the given column. */
-  async function createDraft(columnId: string, title: string, body: string) {
+  /**
+   * Creates a draft issue, then sets its Status to the given column and, from a swimlane cell,
+   * the grouping field to that lane.
+   */
+  async function createDraft(
+    columnId: string,
+    title: string,
+    body: string,
+    lane?: { fieldId: string; optionId: string | null },
+  ) {
     const board = state.board
     const token = state.token
     if (!board || !token) return
@@ -701,6 +709,19 @@ function createAppStore() {
         })
       } catch (e) {
         notifyError('Draft created, but its status could not be set', e)
+      }
+    }
+    const laneOptionId = lane?.optionId ?? null
+    if (lane && laneOptionId) {
+      try {
+        await setSingleSelect(token, {
+          projectId,
+          itemId,
+          fieldId: lane.fieldId,
+          optionId: laneOptionId,
+        })
+      } catch (e) {
+        notifyError('Draft created, but its swimlane could not be set', e)
       }
     }
     if (state.board?.project.id !== projectId) return
@@ -720,7 +741,10 @@ function createAppStore() {
       assignees: [],
       labels: [],
       statusId,
-      selects: statusId && board.status ? { [board.status.id]: statusId } : {},
+      selects: {
+        ...(statusId && board.status ? { [board.status.id]: statusId } : {}),
+        ...(lane && laneOptionId ? { [lane.fieldId]: laneOptionId } : {}),
+      },
       archived: false,
       updatedAt: new Date().toISOString(),
     }

@@ -5,12 +5,13 @@ import { PlusIcon } from 'lucide-solid'
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { HStack, Stack } from 'styled-system/jsx'
 import { Badge } from '~/components/ui/badge'
+import { Button } from '~/components/ui/button'
 import { IconButton } from '~/components/ui/icon-button'
 import { Text } from '~/components/ui/text'
 import { Tooltip } from '~/components/ui/tooltip'
 import { paletteName, paletteStyle } from '~/lib/palettes'
 import { paletteFor, surfaceStyle } from '~/lib/prefs'
-import type { Column } from '~/lib/store'
+import { app, type Column, NO_VALUE } from '~/lib/store'
 import { CardView } from './CardView'
 import { type ColumnData, isCardData } from './dnd'
 import { openNewDraft } from './NewDraftDialog'
@@ -101,9 +102,19 @@ export function CardList(props: { column: Column; laneId: string | null; scroll?
     onCleanup(combine(...cleanups))
   })
 
+  // From a swimlane cell, a new draft also goes into that lane.
+  const lane = () => {
+    const field = app.groupField()
+    if (!field || props.laneId === null) return undefined
+    const name = app.lanes().find((l) => l.id === props.laneId)?.name ?? ''
+    const optionId = props.laneId === NO_VALUE ? null : props.laneId
+    return { fieldId: field.id, optionId, name }
+  }
+
   return (
     <Stack
       ref={list}
+      class="group"
       gap="2"
       p="2"
       pt={props.scroll ? '0' : '2'}
@@ -121,6 +132,26 @@ export function CardList(props: { column: Column; laneId: string | null; scroll?
           {props.column.total > 0 ? 'No matching cards' : 'No cards'}
         </Text>
       </Show>
+      {/* Shows while the pointer is over the column (or the button has keyboard focus). */}
+      <Button
+        aria-label={`Add draft to ${props.column.name}${lane() ? ` in ${lane()!.name}` : ''}`}
+        title="Add draft"
+        variant="plain"
+        size="xs"
+        w="full"
+        flexShrink="0"
+        borderWidth="1px"
+        borderStyle="dashed"
+        borderColor="border"
+        color="fg.muted"
+        opacity="0"
+        transition="opacity 0.1s"
+        _groupHover={{ opacity: 1 }}
+        _focusVisible={{ opacity: 1 }}
+        onClick={() => openNewDraft(props.column, lane())}
+      >
+        <PlusIcon />
+      </Button>
     </Stack>
   )
 }

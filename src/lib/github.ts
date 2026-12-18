@@ -252,7 +252,8 @@ const BOARD = /* GraphQL */ `
             }
           }
         }
-        items(first: 100, after: $cursor) {
+        # archivedStates defaults to [NOT_ARCHIVED]: ask for both, or the Archived view stays empty.
+        items(first: 100, after: $cursor, archivedStates: [ARCHIVED, NOT_ARCHIVED]) {
           pageInfo {
             hasNextPage
             endCursor

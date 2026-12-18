@@ -8,11 +8,22 @@ import { Input } from '~/components/ui/input'
 import { Textarea } from '~/components/ui/textarea'
 import { app, type Column } from '~/lib/store'
 
-const [target, setTarget] = createSignal<Pick<Column, 'id' | 'name'> | null>(null)
+/** A swimlane cell's lane: its grouping field and option (null for "No <field>"). */
+export interface DraftLane {
+  fieldId: string
+  optionId: string | null
+  name: string
+}
 
-/** Opens the "new draft issue" dialog for a column. */
-export const openNewDraft = (column: Pick<Column, 'id' | 'name'>) =>
-  setTarget({ id: column.id, name: column.name })
+const [target, setTarget] = createSignal<{
+  id: string
+  name: string
+  lane?: DraftLane
+} | null>(null)
+
+/** Opens the "new draft issue" dialog for a column, or for one lane of it. */
+export const openNewDraft = (column: Pick<Column, 'id' | 'name'>, lane?: DraftLane) =>
+  setTarget({ id: column.id, name: column.name, lane })
 
 export function NewDraftDialog() {
   const [title, setTitle] = createSignal('')
@@ -34,7 +45,7 @@ export function NewDraftDialog() {
     setBusy(true)
     setError(null)
     try {
-      await app.createDraft(column.id, title().trim(), body())
+      await app.createDraft(column.id, title().trim(), body(), column.lane)
       close()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -51,7 +62,10 @@ export function NewDraftDialog() {
           <form onSubmit={submit}>
             <Dialog.Header>
               <Dialog.Title>New draft</Dialog.Title>
-              <Dialog.Description>Adds a draft issue to {target()?.name}.</Dialog.Description>
+              <Dialog.Description>
+                Adds a draft issue to {target()?.name}
+                {target()?.lane ? ` in ${target()!.lane!.name}` : ''}.
+              </Dialog.Description>
             </Dialog.Header>
             <Dialog.Body>
               <Stack gap="4">
