@@ -14,11 +14,22 @@
   </picture>
 </p>
 
-<br>
 <hr style="background:#f2f2f2;">
 
-<p align="center">A desktop Kanban client for GitHub Projects v2.</p>
+<h3 align="center">A desktop Kanban client for GitHub Projects v2.</h3>
+<br>
 
+
+![Main Screenshot](main.png)
+
+<details open>
+<summary>More Screenshots</summary>
+| View 1 | View 2 |
+| :---: | :---: |
+| ![View 1](settings.png) | ![View 2](task.png) |
+| ![View 3](archive.png) |
+
+</details>
 Itera is a desktop Kanban client for **GitHub Projects v2**, built with Tauri v2, SolidJS and Park UI.
 
 - One column per option of the project's **Status** field (plus "No Status" when needed).
