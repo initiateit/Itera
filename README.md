@@ -23,13 +23,15 @@
 ![Main Screenshot](main.png)
 
 <details open>
+<summary>More Screenshots</summary>
 
-| View 1 | View 2 |
-| :---: | :---: |
-| ![View 1](settings.png) | ![View 2](task.png) |
-| ![View 3](archive.png) | |
+| Settings Window | Task View | Archive View |
+| :---: | :---: | :---: |
+| ![Settings Window](settings.png) | ![Task View](task.png) | ![Archive View](archive.png) |
 <br>
 </details>
+
+
 
 
 Itera is a desktop Kanban client for **GitHub Projects v2**, built with Tauri v2, SolidJS and Park UI.
